@@ -1,0 +1,61 @@
+{
+    "project": "BJIT Automation",
+    "framework": "Playwright Java",
+    "execution_id": "EXEC-20261214-001",
+    "total": 10,
+    "passed": 8,
+    "failed": 1,
+    "skipped": 1,
+    "tests": [
+        {
+            "id": "TC-001",
+            "name": "Login with valid credentials",
+            "status": "PASSED"
+        },
+        {
+            "id": "TC-002",
+            "name": "Login with invalid credentials",
+            "status": "PASSED"
+        },
+        {
+            "id": "TC-003",
+            "name": "Verify dashboard loading",
+            "status": "PASSED"
+        },
+        {
+            "id": "TC-004",
+            "name": "Verify product search",
+            "status": "PASSED"
+        },
+        {
+            "id": "TC-005",
+            "name": "Verify shopping cart",
+            "status": "FAILED"
+        },
+        {
+            "id": "TC-006",
+            "name": "Verify checkout",
+            "status": "PASSED"
+        },
+        {
+            "id": "TC-007",
+            "name": "Verify logout",
+            "status": "PASSED"
+        },
+        {
+            "id": "TC-008",
+            "name": "Verify profile update",
+            "status": "PASSED"
+        },
+        {
+            "id": "TC-009",
+            "name": "Verify order history",
+            "status": "SKIPPED"
+        },
+        {
+            "id": "TC-010",
+            "name": "Verify notification",
+            "status": "PASSED"
+        }
+    ]
+}
