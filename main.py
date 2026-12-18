@@ -1,37 +1,124 @@
 from mcp.server.mcpserver import MCPServer as FastMCP
 from mcp_learning import tools
-import json
-from pathlib import Path
+from mcp_learning.claude_tool import BridgeError, generate_qa_report as _generate_qa_report
+from mcp_learning.github_tools import (
+    GitHubError,
+    search_github_issues as _search_github_issues,
+    search_github_pull_requests as _search_github_pull_requests,
+    investigate_failed_test as _investigate_failed_test,
+    create_github_issue as _create_github_issue,
+)
 from pydantic import Field
 
 # Initialize MCP Server
 mcp = FastMCP("BJIT Automation MCP Server")
 
-# Register MCP Tools
+# Register MCP Tools — T1 (unchanged)
 mcp.add_tool(tools.get_test_summary)
 mcp.add_tool(tools.get_failed_tests)
 mcp.add_tool(tools.update_test_status)
 
-# JSON data file
-DATA_FILE = (
-    Path(__file__).resolve().parent
-    / "data"
-    / "test_results.json"
-)
 
-def load_test_data():
-    """Read automation test results from JSON file."""
-    with DATA_FILE.open("r", encoding="utf-8") as file:
-        return json.load(file)
-    
+@mcp.tool()
+def generate_qa_report(execution_id: str) -> dict:
+    """Generate an AI-powered QA report for an automation execution.
+
+    Loads verified execution data locally, then calls the Claude Code
+    Bridge for hypothesis generation and risk analysis.
+    Returns a dict with keys: execution_id, facts, ai_analysis, report (Markdown).
+    Returns an error dict if the bridge is unavailable or the execution is not found.
+    """
+    try:
+        return _generate_qa_report(execution_id)
+    except BridgeError as e:
+        return {"error": "bridge_error", "message": str(e)}
+    except ValueError as e:
+        return {"error": "invalid_input", "message": str(e)}
+    except Exception as e:  # noqa: BLE001
+        return {"error": "unexpected_error", "message": f"{type(e).__name__}: {e}"}
+
+
+@mcp.tool()
+def search_github_issues(test_id: str, test_name: str, extra_keywords: str = "") -> dict:
+    """Search GitHub issues for existing defects related to a failed test.
+
+    Returns issue number, title, state, URL, created date, and labels.
+    Requires GITHUB_TOKEN environment variable.
+    """
+    try:
+        return _search_github_issues(test_id, test_name, extra_keywords)
+    except GitHubError as e:
+        return {"error": "github_error", "message": str(e)}
+    except Exception as e:  # noqa: BLE001
+        return {"error": "unexpected_error", "message": f"{type(e).__name__}: {e}"}
+
+
+@mcp.tool()
+def search_github_pull_requests(test_id: str, test_name: str) -> dict:
+    """Search GitHub pull requests related to a failed test.
+
+    Returns PR number, title, state, merge status, URL and dates.
+    Requires GITHUB_TOKEN environment variable.
+    """
+    try:
+        return _search_github_pull_requests(test_id, test_name)
+    except GitHubError as e:
+        return {"error": "github_error", "message": str(e)}
+    except Exception as e:  # noqa: BLE001
+        return {"error": "unexpected_error", "message": f"{type(e).__name__}: {e}"}
+
+
+@mcp.tool()
+def investigate_failed_test(test_id: str, execution_id: str) -> dict:
+    """Investigate a failed test against existing GitHub issues and PRs.
+
+    Loads verified facts, searches GitHub, and returns a classified result:
+    existing_issue_found | possible_duplicate | potential_fix_merged |
+    related_pr_found | no_matching_issue | investigation_inconclusive.
+    Requires GITHUB_TOKEN environment variable.
+    """
+    try:
+        return _investigate_failed_test(test_id, execution_id)
+    except GitHubError as e:
+        return {"error": "github_error", "message": str(e)}
+    except ValueError as e:
+        return {"error": "invalid_input", "message": str(e)}
+    except Exception as e:  # noqa: BLE001
+        return {"error": "unexpected_error", "message": f"{type(e).__name__}: {e}"}
+
+
+@mcp.tool()
+def create_github_issue(
+    test_id: str,
+    execution_id: str,
+    confirmed: bool = False,
+    ai_hypothesis: str = "",
+) -> dict:
+    """Create a GitHub Issue for a failed test after explicit user approval.
+
+    When confirmed=False (default) returns a preview for review.
+    When confirmed=True, checks for duplicates then creates the issue.
+    Never creates duplicate issues automatically.
+    Requires GITHUB_TOKEN environment variable.
+    """
+    try:
+        return _create_github_issue(test_id, execution_id, confirmed, ai_hypothesis)
+    except GitHubError as e:
+        return {"error": "github_error", "message": str(e)}
+    except ValueError as e:
+        return {"error": "invalid_input", "message": str(e)}
+    except Exception as e:  # noqa: BLE001
+        return {"error": "unexpected_error", "message": f"{type(e).__name__}: {e}"}
+
+
 @mcp.resource(
     "automation://test-results",
     mime_type="application/json"
 )
-
 def get_all_test_results() -> dict:
     """Get all automation test results."""
-    return load_test_data()
+    return tools.load_test_data()
+
 
 @mcp.resource(
     "automation://test-results/{test_id}",
@@ -39,7 +126,7 @@ def get_all_test_results() -> dict:
 )
 def get_test_result(test_id: str) -> dict:
     """Get the result of a specific automation test case."""
-    data = load_test_data()
+    data = tools.load_test_data()
 
     for test in data["tests"]:
         if test["id"] == test_id:
